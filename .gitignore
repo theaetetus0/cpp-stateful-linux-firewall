@@ -1,0 +1,10 @@
+# Compiled programs
+/sniffer
+/blocker
+/firewall
+/tests
+*.o
+
+# Packet captures can contain private traffic
+*.pcap
+*.pcapng

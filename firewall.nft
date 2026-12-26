@@ -1,0 +1,14 @@
+table ip myfw {
+    chain input {
+        type filter hook input priority 0; policy accept;
+        iifname "lo" accept
+        tcp dport 22 accept
+        queue num 0 bypass
+    }
+    chain output {
+        type filter hook output priority 0; policy accept;
+        oifname "lo" accept
+        tcp sport 22 accept
+        queue num 0 bypass
+    }
+}
