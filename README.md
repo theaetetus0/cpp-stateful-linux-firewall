@@ -19,7 +19,6 @@ done. The firewall program itself doesn't exist yet, so nothing is blocked.
 | 3. Rule engine | Rules in a config file, first match wins, default deny | Planned |
 | 4. Connection tracking | Allows replies to known connections | Planned |
 | 5. Rate limiting and logging | Slows floods and records each decision | Planned |
-| 6. eBPF/XDP (optional) | Drops packets inside the kernel for speed | Planned |
 
 ## How it will work
 
@@ -37,6 +36,7 @@ program reads each one, parses it, and sends back its decision.
 | File | Purpose |
 |------|---------|
 | `packet.h` | Parses IPv4, TCP and UDP headers into a `Packet` struct |
+| `tests.cpp` | Tests for the packet parser |
 | `firewall.nft` | nftables rules that send packets to queue 0 |
 | `lab.sh` | Builds the test network |
 
@@ -66,6 +66,12 @@ This creates a network namespace called `box`, which acts like a second
 computer joined to yours by a virtual cable. Your side is `10.9.0.1` and `box`
 is `10.9.0.2`. It disappears on reboot, so run the script again when you need
 it.
+
+### Run the tests
+
+```sh
+g++ -std=c++20 -g -fsanitize=address,undefined -Wall -Wextra tests.cpp -o tests && ./tests
+```
 
 ### Load the nftables rules
 
