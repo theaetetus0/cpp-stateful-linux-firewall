@@ -5,7 +5,7 @@ user-space program, which decides whether to accept or drop it. The finished
 version will track connections, so replies to traffic you started are let in
 and unexpected packets are not.
 
-**This is a work in progress.** The packet parser and the test network are
+**This is a work in progress.** The test network, packet parser and sniffer are
 done. The firewall program itself doesn't exist yet, so nothing is blocked.
 
 ## Progress
@@ -14,8 +14,8 @@ done. The firewall program itself doesn't exist yet, so nothing is blocked.
 |-------|--------------|--------|
 | Test network | An isolated network to try the firewall in | Done |
 | Packet parser | Turns raw bytes into addresses, ports and TCP flags | Done |
-| 1. Sniffer | Captures and prints live packets with libpcap | Next |
-| 2. Blocker | Accepts or drops real packets through NFQUEUE | Planned |
+| 1. Sniffer | Captures and prints live packets with libpcap | Done |
+| 2. Blocker | Accepts or drops real packets through NFQUEUE | Next |
 | 3. Rule engine | Rules in a config file, first match wins, default deny | Planned |
 | 4. Connection tracking | Allows replies to known connections | Planned |
 | 5. Rate limiting and logging | Slows floods and records each decision | Planned |
@@ -36,6 +36,7 @@ program reads each one, parses it, and sends back its decision.
 | File | Purpose |
 |------|---------|
 | `packet.h` | Parses IPv4, TCP and UDP headers into a `Packet` struct |
+| `sniffer.cpp` | Prints live packets from a network interface |
 | `tests.cpp` | Tests for the packet parser |
 | `firewall.nft` | nftables rules that send packets to queue 0 |
 | `lab.sh` | Builds the test network |
@@ -66,6 +67,32 @@ This creates a network namespace called `box`, which acts like a second
 computer joined to yours by a virtual cable. Your side is `10.9.0.1` and `box`
 is `10.9.0.2`. It disappears on reboot, so run the script again when you need
 it.
+
+### Run the sniffer
+
+Start a web server in `box` and leave it running:
+
+```sh
+sudo ip netns exec box python3 -m http.server 8080
+```
+
+In a second terminal, build and start the sniffer. The filter is optional:
+
+```sh
+g++ -std=c++20 -O2 -Wall -Wextra sniffer.cpp -o sniffer -lpcap
+sudo ./sniffer v0 "tcp port 8080"
+```
+
+In a third terminal, run `curl http://10.9.0.2:8080/`. The sniffer shows the TCP
+handshake first:
+
+```text
+TCP 10.9.0.1:40230 -> 10.9.0.2:8080 [SYN]
+TCP 10.9.0.2:8080 -> 10.9.0.1:40230 [SYN] [ACK]
+TCP 10.9.0.1:40230 -> 10.9.0.2:8080 [ACK]
+```
+
+The sniffer only sees copies of packets, so it can't block anything.
 
 ### Run the tests
 
