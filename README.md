@@ -5,8 +5,9 @@ user-space program, which decides whether to accept or drop it. The finished
 version will track connections, so replies to traffic you started are let in
 and unexpected packets are not.
 
-**This is a work in progress.** The test network, packet parser and sniffer are
-done. The firewall program itself doesn't exist yet, so nothing is blocked.
+**This is a work in progress.** The test network, packet parser, sniffer and a
+simple blocker are done. The blocker drops TCP port 23 (telnet) and accepts all
+other valid IPv4 packets. Configurable rules come next.
 
 ## Progress
 
@@ -15,8 +16,8 @@ done. The firewall program itself doesn't exist yet, so nothing is blocked.
 | Test network | An isolated network to try the firewall in | Done |
 | Packet parser | Turns raw bytes into addresses, ports and TCP flags | Done |
 | 1. Sniffer | Captures and prints live packets with libpcap | Done |
-| 2. Blocker | Accepts or drops real packets through NFQUEUE | Next |
-| 3. Rule engine | Rules in a config file, first match wins, default deny | Planned |
+| 2. Blocker | Accepts or drops real packets through NFQUEUE | Done |
+| 3. Rule engine | Rules in a config file, first match wins, default deny | Next |
 | 4. Connection tracking | Allows replies to known connections | Planned |
 | 5. Rate limiting and logging | Slows floods and records each decision | Planned |
 
@@ -37,6 +38,8 @@ program reads each one, parses it, and sends back its decision.
 |------|---------|
 | `packet.h` | Parses IPv4, TCP and UDP headers into a `Packet` struct |
 | `sniffer.cpp` | Prints live packets from a network interface |
+| `queue.h` | Receives packets from the kernel queue and sends back each decision |
+| `blocker.cpp` | Drops TCP port 23 and accepts other valid packets |
 | `tests.cpp` | Tests for the packet parser |
 | `firewall.nft` | nftables rules that send packets to queue 0 |
 | `lab.sh` | Builds the test network |
@@ -94,12 +97,6 @@ TCP 10.9.0.1:40230 -> 10.9.0.2:8080 [ACK]
 
 The sniffer only sees copies of packets, so it can't block anything.
 
-### Run the tests
-
-```sh
-g++ -std=c++20 -g -fsanitize=address,undefined -Wall -Wextra tests.cpp -o tests && ./tests
-```
-
 ### Load the nftables rules
 
 Always load them inside `box`, so a mistake can't cut off your own network:
@@ -112,6 +109,44 @@ sudo ip netns exec box nft delete table ip myfw       # remove
 
 The rules use `bypass`, so packets are accepted when no firewall program is
 running.
+
+### Run the blocker
+
+With the rules loaded, build the blocker and start it inside `box`:
+
+```sh
+g++ -std=c++20 -O2 -Wall -Wextra blocker.cpp -o blocker -lnetfilter_queue
+sudo ip netns exec box ./blocker
+```
+
+Start a web server on port 23 in another terminal, and keep the one on port
+8080 running:
+
+```sh
+sudo ip netns exec box python3 -m http.server 23
+```
+
+Then try both ports:
+
+```sh
+curl -m 2 http://10.9.0.2:8080/    # works
+curl -m 2 http://10.9.0.2:23/      # times out
+```
+
+The blocker prints each decision:
+
+```text
+ACCEPT TCP 10.9.0.1:54522 -> 10.9.0.2:8080
+DROP TCP 10.9.0.1:36040 -> 10.9.0.2:23
+```
+
+Press Ctrl+C to stop it. Port 23 then works again, because of `bypass`.
+
+### Run the tests
+
+```sh
+g++ -std=c++20 -g -fsanitize=address,undefined -Wall -Wextra tests.cpp -o tests && ./tests
+```
 
 ## Limitations
 
